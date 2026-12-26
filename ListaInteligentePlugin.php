@@ -16,7 +16,7 @@ use Config\Database;
  *
  * Only for stores in Argentina (currency ARS or an America/Argentina timezone).
  * Sends ONLY barcode, item name, final retail price and item id of active items
- * (and barcode and id of deleted ones), and only after the user's explicit
+ * (and barcode, name and id of deleted ones), and only after the user's explicit
  * consent. No costs, stock, customers or sales.
  *
  * Copyright (c) 2026 Hernán Arroyo — support is provided by the plugin author,

@@ -17,7 +17,7 @@ class Envio
 
     /** CSV columns of an item price row and of a removed item row. */
     public const PRICE_COLUMNS   = ['codigo', 'nombre', 'precio', 'id'];
-    public const REMOVED_COLUMNS = ['codigo', 'id'];
+    public const REMOVED_COLUMNS = ['codigo', 'nombre', 'id'];
 
     /**
      * Lista Inteligente compares against Argentine supermarkets only: available
@@ -79,16 +79,16 @@ class Envio
     }
 
     /**
-     * Deleted items among these ids: barcode and item id, so the store's
-     * published price is removed. OSPOS only marks items as deleted, so the
-     * barcode is still there.
+     * Deleted items among these ids: barcode, name and item id, so the store's
+     * published price is removed (an item without a barcode is known by its
+     * name). OSPOS only marks items as deleted, so they are still there.
      *
      * @param int[] $itemIds
      */
     public static function removed(array $itemIds): array
     {
         return array_map(
-            static fn (array $item): array => [trim((string) $item['item_number']), (string) $item['item_id']],
+            static fn (array $item): array => [trim((string) $item['item_number']), $item['name'], (string) $item['item_id']],
             self::read($itemIds, true)
         );
     }

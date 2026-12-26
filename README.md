@@ -21,7 +21,7 @@ Compares a store's prices with the supermarkets of its province in Argentina
 
 Only **barcode, item name, final retail price and OSPOS item id** of active items,
 with or without a barcode (if Tax Included is off, the item's taxes are added, as at
-checkout), and barcode and item id of deleted items. Never costs, stock, customers
+checkout), and barcode, name and item id of deleted items. Never costs, stock, customers
 or sales. Data is sent only to `https://compra-inteligente.duckdns.org` (fixed in
 `Libraries/Envio.php`), and only after explicit consent.
 
