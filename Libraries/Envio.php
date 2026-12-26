@@ -8,12 +8,16 @@ use Throwable;
 
 /**
  * Everything that reads items and talks to Lista Inteligente, in one place.
- * Read-only on the OSPOS database.
+ * Read-only on the OSPOS items.
  */
 class Envio
 {
     /** Fixed: the plugin never sends data anywhere else. */
     public const SERVER = 'https://compra-inteligente.duckdns.org/carga/api/ospos';
+
+    /** CSV columns of an item price row and of a removed item row. */
+    public const PRICE_COLUMNS   = ['codigo', 'nombre', 'precio', 'id'];
+    public const REMOVED_COLUMNS = ['codigo', 'id'];
 
     /**
      * Lista Inteligente compares against Argentine supermarkets only: available
@@ -31,32 +35,25 @@ class Envio
     }
 
     /**
-     * Active items with a barcode: barcode, name and FINAL retail price (what the
-     * customer pays). If "Tax Included" is off, Retail Price excludes taxes and
-     * OSPOS adds them at checkout, so the item's taxes are added here too.
+     * Active items, with or without barcode: barcode ('' for items sold loose or
+     * without one), name, FINAL retail price (what the customer pays) and the
+     * OSPOS item id, which identifies items without a barcode. If "Tax Included"
+     * is off, Retail Price excludes taxes and OSPOS adds them at checkout, so the
+     * item's taxes are added here too.
      *
      * @param int[]|null $itemIds Only these items (null = all).
      */
     public static function items(?array $itemIds = null): array
     {
-        $db = Database::connect();
-
-        $builder = $db->table('items')
-            ->select('item_id, item_number, name, unit_price')
-            ->where('deleted', 0)
-            ->where('item_number IS NOT NULL')
-            ->where("item_number <> ''");
-        if ($itemIds !== null) {
-            if ($itemIds === []) {
-                return [];
-            }
-            $builder->whereIn('item_id', array_map('intval', $itemIds));
+        $items = self::read($itemIds, false);
+        if ($items === []) {
+            return [];
         }
-        $items = $builder->get()->getResultArray();
 
+        $db          = Database::connect();
         $taxIncluded = (bool) ($db->table('app_config')->where('key', 'tax_included')->get()->getRowArray()['value'] ?? 0);
-        $taxes = [];
-        if (! $taxIncluded && $items !== []) {
+        $taxes       = [];
+        if (! $taxIncluded) {
             $rows = $db->table('items_taxes')
                 ->select('item_id, SUM(percent) AS total')
                 ->whereIn('item_id', array_column($items, 'item_id'))
@@ -69,17 +66,64 @@ class Envio
 
         $result = [];
         foreach ($items as $item) {
-            $price = (float) $item['unit_price'] * (1 + ($taxes[(int) $item['item_id']] ?? 0) / 100);
-            $result[] = [$item['item_number'], $item['name'], number_format($price, 2, '.', '')];
+            $price    = (float) $item['unit_price'] * (1 + ($taxes[(int) $item['item_id']] ?? 0) / 100);
+            $result[] = [
+                trim((string) $item['item_number']),
+                $item['name'],
+                number_format($price, 2, '.', ''),
+                (string) $item['item_id'],
+            ];
         }
 
         return $result;
     }
 
-    public static function csv(array $rows): string
+    /**
+     * Deleted items among these ids: barcode and item id, so the store's
+     * published price is removed. OSPOS only marks items as deleted, so the
+     * barcode is still there.
+     *
+     * @param int[] $itemIds
+     */
+    public static function removed(array $itemIds): array
+    {
+        return array_map(
+            static fn (array $item): array => [trim((string) $item['item_number']), (string) $item['item_id']],
+            self::read($itemIds, true)
+        );
+    }
+
+    /** How many active items there are, and how many of them have a barcode. */
+    public static function counts(): array
+    {
+        $row = Database::connect()->table('items')
+            ->select("COUNT(*) AS total, SUM(item_number IS NOT NULL AND TRIM(item_number) <> '') AS barcode")
+            ->where('deleted', 0)
+            ->get()->getRowArray();
+
+        return ['total' => (int) ($row['total'] ?? 0), 'barcode' => (int) ($row['barcode'] ?? 0)];
+    }
+
+    /** The one query on items: the given ids (null = all), active or deleted. */
+    private static function read(?array $itemIds, bool $deleted): array
+    {
+        if ($itemIds === []) {
+            return [];
+        }
+        $builder = Database::connect()->table('items')
+            ->select('item_id, item_number, name, unit_price')
+            ->where('deleted', $deleted ? 1 : 0);
+        if ($itemIds !== null) {
+            $builder->whereIn('item_id', array_map('intval', $itemIds));
+        }
+
+        return $builder->get()->getResultArray();
+    }
+
+    public static function csv(array $columns, array $rows): string
     {
         $file = fopen('php://temp', 'r+');
-        fputcsv($file, ['codigo', 'nombre', 'precio']);
+        fputcsv($file, $columns);
         foreach ($rows as $row) {
             fputcsv($file, $row);
         }
@@ -91,13 +135,14 @@ class Envio
     }
 
     /**
-     * Posts the CSV to Lista Inteligente. Returns the decoded JSON response, or
-     * ['error' => ...] when the server cannot be reached.
+     * Posts a CSV to Lista Inteligente. Returns the decoded JSON response, or
+     * ['error' => ...] when the server cannot be reached or does not answer
+     * with JSON (so callers can tell "not sent" from "sent and answered").
      */
     public static function send(string $path, string $csv, string $installationId, int $timeout = 120): array
     {
         try {
-            $response = Services::curlrequest(['timeout' => $timeout, 'http_errors' => false])
+            $response = Services::curlrequest(['timeout' => $timeout, 'connect_timeout' => 10, 'http_errors' => false])
                 ->post(self::SERVER . $path . '?origen=ospos&nombre=articulos.csv', [
                     'body'    => $csv,
                     'headers' => [

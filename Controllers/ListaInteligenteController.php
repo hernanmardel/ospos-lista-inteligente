@@ -3,12 +3,14 @@
 namespace App\Plugins\ListaInteligentePlugin\Controllers;
 
 use App\Controllers\Secure_Controller;
+use App\Plugins\ListaInteligentePlugin\Libraries\Cola;
 use App\Plugins\ListaInteligentePlugin\Libraries\Envio;
 use App\Plugins\ListaInteligentePlugin\ListaInteligentePlugin;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
- * The plugin's page (office menu): what is sent, consent and "Compare now".
+ * The plugin's page (office menu): what is sent, consent, "Compare now" and
+ * the state of automatic updates.
  */
 class ListaInteligenteController extends Secure_Controller
 {
@@ -26,7 +28,9 @@ class ListaInteligenteController extends Secure_Controller
             'available' => Envio::available(),
             'consent'   => $this->plugin->hasConsent(),
             'autoSync'  => $this->plugin->getSettings()['auto_sync'] === '1',
-            'itemCount' => count(Envio::items()),
+            'counts'    => Envio::counts(),
+            'pending'   => Cola::pending(),
+            'queue'     => $this->plugin->queueState(),
         ]);
     }
 
@@ -51,7 +55,7 @@ class ListaInteligenteController extends Secure_Controller
             return $this->response->setJSON(['success' => false, 'message' => lang('ListaInteligentePlugin.no_items')]);
         }
 
-        $response = Envio::send('', Envio::csv($rows), $this->plugin->installationId());
+        $response = Envio::send('', Envio::csv(Envio::PRICE_COLUMNS, $rows), $this->plugin->installationId());
         if (empty($response['url'])) {
             return $this->response->setJSON(['success' => false, 'message' => $response['error'] ?? lang('ListaInteligentePlugin.cannot_connect')]);
         }

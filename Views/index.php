@@ -3,8 +3,11 @@
  * @var bool $available Store configured for Argentina (ARS / Argentine timezone).
  * @var bool $consent   The user already accepted what is sent.
  * @var bool $autoSync  Automatic updates on item save.
- * @var int  $itemCount Active items with a barcode.
+ * @var array $counts   Active items: ['total' => n, 'barcode' => n].
+ * @var int   $pending  Items waiting to be sent (automatic updates).
+ * @var array $queue    Automatic-update state: last_ok, retry_at, last_error.
  */
+$itemCount = $counts['total'];
 ?>
 <?= view('partial/header') ?>
 
@@ -19,7 +22,7 @@
             <div class="panel-body">
                 <p><b><?= lang('ListaInteligentePlugin.what_is_sent_title') ?></b></p>
                 <p><?= lang('ListaInteligentePlugin.what_is_sent') ?></p>
-                <p class="text-muted"><?= lang('ListaInteligentePlugin.item_count', [$itemCount]) ?></p>
+                <p class="text-muted"><?= lang('ListaInteligentePlugin.item_count', [$counts['total'], $counts['barcode']]) ?></p>
 
                 <?php if (! $consent): ?>
                     <div class="checkbox">
@@ -37,6 +40,20 @@
         <p class="text-muted">
             <?= lang($autoSync ? 'ListaInteligentePlugin.auto_sync_on' : 'ListaInteligentePlugin.auto_sync_off') ?>
         </p>
+        <?php if ($autoSync): ?>
+            <p class="text-muted">
+                <?= lang('ListaInteligentePlugin.queue_pending', [$pending]) ?>
+                <?php if ($queue['last_ok'] > 0): ?>
+                    <?= lang('ListaInteligentePlugin.queue_last_ok', [date('d/m/Y H:i', $queue['last_ok'])]) ?>
+                <?php endif; ?>
+            </p>
+            <?php if ($queue['retry_at'] > time()): ?>
+                <div class="alert alert-warning">
+                    <?= lang('ListaInteligentePlugin.queue_retry', [date('H:i', $queue['retry_at'])]) ?>
+                    <?php if (! in_array($queue['last_error'], ['', lang('ListaInteligentePlugin.cannot_connect')], true)): ?><br><small><?= esc($queue['last_error']) ?></small><?php endif; ?>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
     <?php endif; ?>
 </div>
 

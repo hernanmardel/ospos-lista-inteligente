@@ -6,18 +6,22 @@ Compares a store's prices with the supermarkets of its province in Argentina
 
 ## What it adds
 
-- **Office menu → Lista Inteligente**: a page that explains what is sent, asks for
+- **Lista Inteligente** in the top menu and in Office: a page that explains what is sent, asks for
   consent once, and has a **Compare with supermarkets** button. It opens the
   comparison in a new tab (no sign-up needed). Publishing is a separate, opt-in step
   on that page.
 - **Automatic updates** (optional, off by default, in the plugin settings): on
-  `item_saved` the changed items are sent, so published prices stay up to date.
-  The server ignores them until the store has published at least once.
+  `item_saved` and `item_deleted` the items are only queued (one small insert), so
+  saving never waits for the network. A timer in the browser sends the queue in
+  the background, at most once per minute; after a failure it waits 5 minutes and
+  nothing is lost. The server ignores updates until the store has published at
+  least once. The plugin page shows what is waiting and the last error.
 
 ## Data sent
 
-Only **barcode, item name and final retail price** of active items (if Tax Included
-is off, the item's taxes are added, as at checkout). Never costs, stock, customers
+Only **barcode, item name, final retail price and OSPOS item id** of active items,
+with or without a barcode (if Tax Included is off, the item's taxes are added, as at
+checkout), and barcode and item id of deleted items. Never costs, stock, customers
 or sales. Data is sent only to `https://compra-inteligente.duckdns.org` (fixed in
 `Libraries/Envio.php`), and only after explicit consent.
 
@@ -31,11 +35,11 @@ or sales. Data is sent only to `https://compra-inteligente.duckdns.org` (fixed i
 
 1. Copy the `ListaInteligentePlugin` folder into `app/Plugins/`.
 2. Enable it in the Plugins menu.
-3. Open **Lista Inteligente** in the Office menu.
+3. Open **Lista Inteligente** in the top menu or in Office.
 
 ## Uninstalling
 
-Disable, then Uninstall in the Plugins menu (removes its settings and menu entry),
-and delete the folder. The plugin creates no tables.
+Disable, then Uninstall in the Plugins menu (removes its settings, menu entry and
+its queue table `listainteligente_cola`), and delete the folder.
 
 Support: listacomprarinteligente@gmail.com (not the opensourcepos project).
